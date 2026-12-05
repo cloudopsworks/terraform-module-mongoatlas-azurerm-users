@@ -1,59 +1,70 @@
 ##
-# Module-specific inputs for the MongoDB Atlas Users (Azure) module.
+# (c) 2021-2026
+#     Cloud Ops Works LLC - https://cloudops.works/
+#     Find us on:
+#       GitHub: https://github.com/cloudopsworks
+#       WebSite: https://cloudops.works
+#     Distributed Under Apache v2.0 License
+#
+
+## Module inputs
+# This file supplies the unit-specific values used by terragrunt.hcl.
+# Terragrunt injects is_hub, org, spoke_def and extra_tags separately.
+# Uncomment only the settings you need.
+# Keep Atlas credentials out of this file. The generated Atlas provider reads the AWS Secrets Manager configuration
+# from mongodb_atlas.secrets in global-inputs.yaml and uses the ambient AWS credentials to access it.
+# The module looks up an existing Key Vault in the given resource group; the Azure provider identity needs permission to write secrets.
+# The optional project dependency supplies project_id. Otherwise set project_id or project_name here.
+#
+
+## Module-specific inputs for the MongoDB Atlas Users (Azure) module.
 # These values are loaded by terragrunt.hcl as local.local_vars.
 #
-##
 
-# name_prefix: "atlas"  # (Required) Prefix used to compose usernames. Allowed: lowercase letters, numbers, hyphens.
-name_prefix: ""
+name_prefix: ""  # (Required) Prefix used to compose usernames. Allowed: lowercase letters, numbers, hyphens.
 
-# project_id: ""        # (Optional) Atlas Project ID. One of `project_id` or `project_name` required. Default: "".
-project_id: ""
+project_id: ""  # (Optional) Atlas Project ID. One of `project_id` or `project_name` required. Default: "".
 
-# project_name: ""      # (Optional) Atlas Project Name. One of `project_id` or `project_name` required. Default: "".
-project_name: ""
+project_name: ""  # (Optional) Atlas Project Name. One of `project_id` or `project_name` required. Default: "".
 
-# users:                # (Required) Map of MongoDB Atlas users to manage.
-#   <user_key>:
-#     username: "user1" # (Optional) Explicit username. If omitted, composed as `<name_prefix>-<system_name_short>-<key>`.
-#     name_prefix: ""   # (Optional) Per-user prefix. Defaults to var.name_prefix.
-#     auth_database: "admin" # (Optional) Authentication database. Default: "admin".
-#     password_rotation_period: 90 # (Optional) Per-user rotation in days. Overrides var.password_rotation_period.
-#     import: false     # (Optional) Import existing Atlas user. Default: false.
-#     role_name: "readwrite" # (Optional) Role key for Hoop naming. Default: "default".
-#     roles:            # (Required) MongoDB roles.
-#       - role_name: "readWrite" # (Required) Role name.
-#         database_name: "test"  # (Required) Database.
-#         collection_name: ""    # (Optional) Collection scope.
-#     scopes:           # (Optional) Atlas scope bindings.
-#       - name: "cluster-name" # (Required) Cluster name.
-#         type: "CLUSTER"      # (Optional) CLUSTER or DATA_LAKE. Default: "CLUSTER".
-#     connection_strings: # (Optional) Connection string config.
-#       enabled: false  # (Optional) Include connection strings. Default: false.
-#       cluster: ""     # (Required if enabled) Atlas Cluster name.
-#       endpoint_id: "" # (Optional) Private endpoint ID for PrivateLink.
-#       database_name: "" # (Optional) Database name in URI.
-#     hoop:             # (Optional) Per-user Hoop overrides.
-#       import: false   # (Optional) Import existing Hoop connection. Default: false.
-#       access_control: [] # (Optional) Per-user access control groups.
-users: {}
+# users:
+  # app:
+    # username: "user1" # (Optional) Explicit username. If omitted, composed as `<name_prefix|user.name_prefix>-<system_name_short>-<user_key>`. Default: generated.
+    # name_prefix: "prefix1" # (Optional) Per-user prefix to build the username. If omitted, uses var.name_prefix. Default: null.
+    # auth_database: "admin" # (Optional) Authentication database. Common: "admin". Default: "admin".
+    # password_rotation_period: 90 # Legacy rotation-period input. This wrapper treats passwords as externally managed; setting it does not enable Terraform rotation.
+    # import: false # (Optional) When true, imports an existing MongoDB Atlas user instead of creating a new one. Default: false.
+    # role_name: "readwrite" # (Optional) Top-level primary role key used for Hoop connection naming. Allowed: readwrite, read, dbadmin, admin, dbowner, owner, clusteradmin. Default: "default".
+    # roles: # (Required) MongoDB roles granted to this user.
+      # - role_name: "readWrite" # (Required) Built-in or custom role name. Common: read, readWrite, dbAdmin, dbOwner, userAdmin, clusterAdmin. No default.
+        # database_name: "test" # (Required) Database that the role applies to. No default.
+        # collection_name: "widgets" # (Optional) Collection the role is scoped to. Default: null.
+    # scopes: # (Optional) Atlas scope bindings for the user.
+      # - name: "cluster-name" # (Required) Target cluster or data lake name. No default.
+        # type: "CLUSTER" # (Optional) Scope type. Allowed: CLUSTER, DATA_LAKE. Default: "CLUSTER".
+    # connection_strings: # (Optional) Control generation of connection strings in Key Vault.
+      # enabled: false # (Optional) When true, store connection strings. Default: false.
+      # cluster: "cluster0" # (Required if enabled) Atlas Cluster name. No default.
+      # endpoint_id: "vpce-0123456789abcdef" # (Optional) Private endpoint ID for PrivateLink strings. Default: "".
+      # database_name: "mydatabase" # (Optional) Database name appended to the URI. Default: "".
+    # hoop: # (Optional) Per-user Hoop.dev integration overrides.
+      # import: false # (Optional) When true, imports this user's existing Hoop connection. Default: false.
+      # access_control: [] # (Optional) Per-user access control merged with global hoop.access_control. Default: [].
 
-# hoop:                 # (Optional) Hoop.dev connection metadata output config.
-#   enabled: false      # (Optional) Enable Hoop output. Default: false.
-#   community: true     # (Optional) Community does not support Azure as agent-side provider; hoop_connections will be null. Use enterprise for _envs/azure/ support. Default: true.
-#   agent_id: ""        # (Required if enabled) Hoop agent UUID.
-#   tags: {}            # (Optional) Tags for Hoop connections.
-#   access_control: []  # (Optional) Global access control groups.
-hoop: {}
+# hoop:
+  # enabled: false # (Optional) Enable Hoop.dev connection metadata output. Default: false.
+  # community: true # (Optional) When true, use community/open-source agent format. Community does not support Azure Key Vault as agent-side provider; hoop_connections will be null. Use enterprise for _envs/azure/ support. Default: true.
+  # agent_id: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" # (Required if enabled) Hoop.dev agent ID (UUID). No default.
+  # tags: # (Optional) Free-form tags for the Hoop connection. Default: {}.
+    # key: "value"
+  # access_control: [] # (Optional) Global access control list. Merged with per-user users[*].hoop.access_control. Default: [].
 
-# password_rotation_period: 90 # (Optional) Default rotation in days (1-365). Default: 90.
-# password_rotation_period: 90
+# password_rotation_period: 90 # Legacy rotation-period input. The wrapper always treats passwords as externally managed, so Terraform does not rotate them.
 
 # force_reset: false    # (Optional) Force-reset credentials (break-glass). Default: false.
-# force_reset: false
 
-# key_vault_name: ""    # (Required) Name of the Azure Key Vault to store credentials.
-key_vault_name: ""
+key_vault_name: ""  # (Required) Name of the Azure Key Vault to store credentials.
 
-# key_vault_resource_group_name: "" # (Required) Resource group name of the Azure Key Vault.
-key_vault_resource_group_name: ""
+key_vault_resource_group_name: ""  # (Required) Resource group name of the Azure Key Vault.
+
+# region: "eastus2"  # Optional Azure region suffix for generated usernames. Default: "" (no suffix).
