@@ -32,6 +32,15 @@ description: |-
 introduction: |-
   The wrapper delegates Atlas user creation to the generic module and writes credentials to an existing Azure Key Vault. The wrapper always selects externally managed passwords and does not provision a rotator. The rotation-period fields do not schedule a password change.
 
+  The wrapper uses [MongoDB Atlas Users v1.4.9](https://github.com/cloudopsworks/terraform-module-mongoatlas-users/releases/tag/v1.4.9).
+  Existing generated usernames keep their original spelling, including the two
+  adjacent hyphens when the region is empty. Explicit usernames pass through
+  unchanged. For Azure region names such as `eastus2` that the old child could
+  not use to generate an implicit name, the current child uses its short region
+  suffix. The child now reads Atlas organization metadata with the supplied
+  credential; Atlas project-created service accounts and API keys already
+  receive Organization Member in their parent organization.
+
 usage: |-
   From the infrastructure repository, create the unit under its environment,
   region, and spoke. Set `release_tag` to a published module release.
