@@ -3,7 +3,7 @@
 #     Cloud Ops Works LLC - https://cloudops.works/
 #     Find us on:
 #       GitHub: https://github.com/cloudopsworks
-#       WebSite: https://cloudops.works/
+#       WebSite: https://cloudops.works
 #     Distributed Under Apache v2.0 License
 #
 
@@ -37,7 +37,7 @@ variable "users" {
       username: "user1" # (Optional) Explicit username. If omitted, composed as `<name_prefix|user.name_prefix>-<system_name_short>-<user_key>`. Default: generated.
       name_prefix: "prefix1" # (Optional) Per-user prefix to build the username. If omitted, uses var.name_prefix. Default: null.
       auth_database: "admin" # (Optional) Authentication database. Common: "admin". Default: "admin".
-      password_rotation_period: 90 # (Optional) Rotation period in days for this user. Overrides var.password_rotation_period. Default: var.password_rotation_period.
+      password_rotation_period: 90 # Compatibility input. Passwords are externally managed; this value does not schedule Terraform-managed password rotation.
       import: false # (Optional) When true, imports an existing MongoDB Atlas user instead of creating a new one. Default: false.
       role_name: "readwrite" # (Optional) Top-level primary role key used for Hoop connection naming. Allowed: readwrite, read, dbadmin, admin, dbowner, owner, clusteradmin. Default: "default".
       roles: # (Required) MongoDB roles granted to this user.
@@ -76,7 +76,7 @@ variable "hoop" {
 
 variable "password_rotation_period" {
   description = <<-EOD
-  password_rotation_period: 90 # (Optional) Default rotation period in days. Overridden by users[*].password_rotation_period. Allowed: 1-365. Default: 90.
+  password_rotation_period: 90 # Compatibility input; default: 90. Passwords are externally managed; this value does not schedule Terraform-managed password rotation.
   EOD
   type        = number
   default     = 90

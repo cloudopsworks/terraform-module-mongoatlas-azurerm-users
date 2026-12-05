@@ -1,3 +1,12 @@
+##
+# (c) 2021-2026
+#     Cloud Ops Works LLC - https://cloudops.works/
+#     Find us on:
+#       GitHub: https://github.com/cloudopsworks
+#       WebSite: https://cloudops.works
+#     Distributed Under Apache v2.0 License
+#
+
 name: Terraform MongoDB Atlas Users Management Module (Azure)
 #logo: logo/logo.jpg
 badges:
@@ -18,250 +27,219 @@ copyrights:
 github_repo: cloudopsworks/terraform-module-mongoatlas-azurerm-users
 
 description: |-
-  Azure-specific MongoDB Atlas Users Management Module. Wraps the generic `terraform-module-mongoatlas-users`
-  core module and adds Azure Key Vault integration for credential storage, and Hoop.dev connection
-  output using the official `_envs/azure/<secret-name>` secret reference syntax.
+  Manages MongoDB Atlas database users and stores their credentials in Azure Key Vault.
 
-# Introduction to the project
 introduction: |-
-  This Terraform module manages MongoDB Atlas database users and stores their credentials in
-  **Azure Key Vault**. It delegates user creation to the cloud-agnostic
-  [`terraform-module-mongoatlas-users`](https://github.com/cloudopsworks/terraform-module-mongoatlas-users)
-  core module and handles Azure-specific concerns:
+  The wrapper delegates Atlas user creation to the generic module and writes credentials to an existing Azure Key Vault. The wrapper always selects externally managed passwords and does not provision a rotator. The rotation-period fields do not schedule a password change.
 
-  - **Key Vault storage**: Each user's credentials (including connection strings) are stored
-    as JSON secrets in Azure Key Vault.
-  - **Externally-managed rotation**: Password rotation is handled by external systems (e.g., Azure Functions).
-  - **Hoop.dev integration**: When `hoop.enabled = true`, outputs a `hoop_connections` map with
-    secret references using the official Hoop.dev `_envs/azure/<secret-name>` syntax, ready
-    to be passed to [`terraform-module-hoop-connection`](https://github.com/cloudopsworks/terraform-module-hoop-connection).
-
-  **Architecture**: This module depends on the generic core module for user creation and adds
-  Azure-specific secret storage on top.
-
-# How to use this project
 usage: |-
-  ### Terragrunt Configuration
+  From the infrastructure repository, create the unit under its environment,
+  region, and spoke. Set `release_tag` to a published module release.
 
-  ```hcl
-  terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-mongoatlas-azurerm-users.git?ref=v1.0.0"
-  }
-
-  inputs = {
-    # Organization and Environment Configuration
-    org = {
-      organization_name = "my-org"
-      organization_unit = "my-unit"
-      environment_type  = "prod"
-      environment_name  = "production"
-    }
-    is_hub    = false # (Optional) Whether this is a hub or spoke configuration. Default: false.
-    spoke_def = "001" # (Optional) Spoke definition. Default: "001".
-    extra_tags = {   # (Optional) Extra tags to apply to all resources. Default: {}.
-      "Owner" = "CloudOps"
-    }
-
-    # MongoDB Atlas Configuration
-    name_prefix  = "prod" # (Required) Prefix used to compose usernames when not explicitly provided.
-    project_id   = "60f0f0f0f0f0f0f0f0f0f0f0" # (Optional) Atlas Project ID. One of `project_id` or `project_name` must be provided. Default: "".
-    project_name = "my-project" # (Optional) Atlas Project Name. One of `project_id` or `project_name` must be provided. Default: "".
-
-    # User Configuration
-    users = {
-      "app-user" = {
-        roles = [
-          {
-            role_name     = "readWrite"
-            database_name = "app_db"
-          }
-        ]
-        connection_strings = {
-          enabled = true
-          cluster = "cluster0"
-        }
-        hoop = {
-          access_control = ["team-backend"]
-        }
-      }
-    }
-
-    # Hoop Configuration (data-only, consumed by terraform-module-hoop-connection)
-    hoop = {
-      enabled  = true
-      agent_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-      tags     = { environment = "production" }
-    }
-
-    # Password Management
-    password_rotation_period = 90    # (Optional) Default rotation in days (1-365). Default: 90.
-    force_reset              = false # (Optional) Force-reset credentials (break-glass).
-
-    # Azure Key Vault
-    key_vault_name                = "my-keyvault"       # (Required) Name of the Azure Key Vault.
-    key_vault_resource_group_name = "my-keyvault-rg"    # (Required) Resource group of the Key Vault.
-  }
+  ```sh
+  release_tag=vX.Y.Z
+  mkdir -p prod/eastus2/app/azurerm-users
+  cd prod/eastus2/app/azurerm-users
+  terragrunt scaffold "github.com/cloudopsworks/terraform-module-mongoatlas-azurerm-users?ref=${release_tag}" --root-file-name root.hcl
   ```
 
-  ### Full YAML Variables Documentation
+  This example assumes your shared root is named `root.hcl`; use the filename
+  from your own layout. The scaffold reads organization settings from
+  `env-inputs.yaml`, spoke settings from `spoke-inputs.yaml`, and Atlas
+  provider settings under `mongodb_atlas.secrets` in `global-inputs.yaml`.
+  The generated Atlas provider retrieves the credentials from AWS Secrets
+  Manager using the configured role, even for non-AWS deployments. Before
+  planning, provide the hierarchy's input and tag files, export the AWS
+  session credentials used to assume that role, and configure any credentials
+  needed by the deployment's cloud provider. Do not commit credential values.
+
+  Provide `region`, `name_prefix`, `key_vault_name`, and `key_vault_resource_group_name` as appropriate for your deployment. Scope each user's `roles` to the required database permissions; use the scaffold's project dependency or specify the project directly.
+
+  Generated `inputs.yaml` (replace placeholders and uncomment only the
+  options you intend to set):
+
   ```yaml
-  name_prefix: "atlas" # (Required) Prefix used to compose usernames. Allowed: lowercase letters, numbers, hyphens. No default.
-  project_id: "60f0f0f0f0f0f0f0f0f0f0f0" # (Optional) Atlas Project ID. One of `project_id` or `project_name` required. Default: "".
-  project_name: "my-project" # (Optional) Atlas Project Name. One of `project_id` or `project_name` required. Default: "".
-  users:
-    <user_key>:
-      username: "user1" # (Optional) Explicit username. If omitted, composed as `<name_prefix>-<system_name_short>-<key>`.
-      name_prefix: "prefix1" # (Optional) Per-user prefix. Defaults to var.name_prefix.
-      auth_database: "admin" # (Optional) Authentication database. Default: "admin".
-      password_rotation_period: 90 # (Optional) Per-user rotation in days. Overrides var.password_rotation_period.
-      import: false # (Optional) When true, imports existing Atlas user. Default: false.
-      role_name: "readwrite" # (Optional) Role key for Hoop naming. Default: "default".
-      roles: # (Required) MongoDB roles.
-        - role_name: "readWrite" # (Required) Role name.
-          database_name: "test" # (Required) Database.
-          collection_name: "widgets" # (Optional) Collection scope.
-      scopes: # (Optional) Atlas scope bindings.
-        - name: "cluster-name" # (Required) Cluster name.
-          type: "CLUSTER" # (Optional) CLUSTER or DATA_LAKE. Default: "CLUSTER".
-      connection_strings: # (Optional) Connection string config.
-        enabled: false # (Optional) Include connection strings. Default: false.
-        cluster: "cluster0" # (Required if enabled) Atlas Cluster name.
-        endpoint_id: "" # (Optional) Private endpoint ID for PrivateLink.
-        database_name: "" # (Optional) Database name in URI.
-      hoop: # (Optional) Per-user Hoop overrides.
-        import: false # (Optional) Import existing Hoop connection. Default: false.
-        access_control: [] # (Optional) Per-user access control groups.
-  hoop:
-    enabled: false # (Optional) Enable Hoop.dev connection metadata output. Default: false.
-    community: true # (Optional) Community does not support Azure as agent-side provider; hoop_connections will be null. Use enterprise for _envs/azure/ support. Default: true.
-    agent_id: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" # (Required if enabled) Hoop agent UUID.
-    tags: {} # (Optional) Tags for Hoop connections.
-    access_control: [] # (Optional) Global access control groups.
-  password_rotation_period: 90 # (Optional) Default rotation in days (1-365). Default: 90.
-  force_reset: false # (Optional) Force-reset credentials. Default: false.
-  key_vault_name: "my-keyvault" # (Required) Name of the Azure Key Vault to store credentials. No default.
-  key_vault_resource_group_name: "my-rg" # (Required) Resource group name of the Azure Key Vault. No default.
-  region: "" # (Optional) Azure region. Example: "eastus2". Default: "".
-  org:
-    organization_name: "my-org" # (Required) Organization name.
-    organization_unit: "my-unit" # (Required) Organization unit.
-    environment_type: "prod" # (Required) Environment type.
-    environment_name: "production" # (Required) Environment name.
-  is_hub: false # (Optional) Hub or spoke configuration. Default: false.
-  spoke_def: "001" # (Optional) Spoke definition. Default: "001".
-  extra_tags: {} # (Optional) Extra tags. Default: {}.
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
+
+  ## Module inputs
+  # This file supplies the unit-specific values used by terragrunt.hcl.
+  # Terragrunt injects is_hub, org, spoke_def and extra_tags separately.
+  # Uncomment only the settings you need.
+  # Keep Atlas credentials out of this file. The generated Atlas provider reads the AWS Secrets Manager configuration
+  # from mongodb_atlas.secrets in global-inputs.yaml and uses the ambient AWS credentials to access it.
+  # The module looks up an existing Key Vault in the given resource group; the Azure provider identity needs permission to write secrets.
+  # The optional project dependency supplies project_id. Otherwise set project_id or project_name here.
+  #
+
+  ## Module-specific inputs for the MongoDB Atlas Users (Azure) module.
+  # These values are loaded by terragrunt.hcl as local.local_vars.
+  #
+
+  name_prefix: ""  # (Required) Prefix used to compose usernames. Allowed: lowercase letters, numbers, hyphens.
+
+  project_id: ""  # (Optional) Atlas Project ID. One of `project_id` or `project_name` required. Default: "".
+
+  project_name: ""  # (Optional) Atlas Project Name. One of `project_id` or `project_name` required. Default: "".
+
+  # users:
+    # app:
+      # username: "user1" # (Optional) Explicit username. If omitted, composed as `<name_prefix|user.name_prefix>-<system_name_short>-<user_key>`. Default: generated.
+      # name_prefix: "prefix1" # (Optional) Per-user prefix to build the username. If omitted, uses var.name_prefix. Default: null.
+      # auth_database: "admin" # (Optional) Authentication database. Common: "admin". Default: "admin".
+      # password_rotation_period: 90 # Legacy rotation-period input. This wrapper treats passwords as externally managed; setting it does not enable Terraform rotation.
+      # import: false # (Optional) When true, imports an existing MongoDB Atlas user instead of creating a new one. Default: false.
+      # role_name: "readwrite" # (Optional) Top-level primary role key used for Hoop connection naming. Allowed: readwrite, read, dbadmin, admin, dbowner, owner, clusteradmin. Default: "default".
+      # roles: # (Required) MongoDB roles granted to this user.
+        # - role_name: "readWrite" # (Required) Built-in or custom role name. Common: read, readWrite, dbAdmin, dbOwner, userAdmin, clusterAdmin. No default.
+          # database_name: "test" # (Required) Database that the role applies to. No default.
+          # collection_name: "widgets" # (Optional) Collection the role is scoped to. Default: null.
+      # scopes: # (Optional) Atlas scope bindings for the user.
+        # - name: "cluster-name" # (Required) Target cluster or data lake name. No default.
+          # type: "CLUSTER" # (Optional) Scope type. Allowed: CLUSTER, DATA_LAKE. Default: "CLUSTER".
+      # connection_strings: # (Optional) Control generation of connection strings in Key Vault.
+        # enabled: false # (Optional) When true, store connection strings. Default: false.
+        # cluster: "cluster0" # (Required if enabled) Atlas Cluster name. No default.
+        # endpoint_id: "vpce-0123456789abcdef" # (Optional) Private endpoint ID for PrivateLink strings. Default: "".
+        # database_name: "mydatabase" # (Optional) Database name appended to the URI. Default: "".
+      # hoop: # (Optional) Per-user Hoop.dev integration overrides.
+        # import: false # (Optional) When true, imports this user's existing Hoop connection. Default: false.
+        # access_control: [] # (Optional) Per-user access control merged with global hoop.access_control. Default: [].
+
+  # hoop:
+    # enabled: false # (Optional) Enable Hoop.dev connection metadata output. Default: false.
+    # community: true # (Optional) When true, use community/open-source agent format. Community does not support Azure Key Vault as agent-side provider; hoop_connections will be null. Use enterprise for _envs/azure/ support. Default: true.
+    # agent_id: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" # (Required if enabled) Hoop.dev agent ID (UUID). No default.
+    # tags: # (Optional) Free-form tags for the Hoop connection. Default: {}.
+      # key: "value"
+    # access_control: [] # (Optional) Global access control list. Merged with per-user users[*].hoop.access_control. Default: [].
+
+  # password_rotation_period: 90 # Legacy rotation-period input. The wrapper always treats passwords as externally managed, so Terraform does not rotate them.
+
+  # force_reset: false    # (Optional) Force-reset credentials (break-glass). Default: false.
+
+  key_vault_name: ""  # (Required) Name of the Azure Key Vault to store credentials.
+
+  key_vault_resource_group_name: ""  # (Required) Resource group name of the Azure Key Vault.
+
+  # region: "eastus2"  # Optional Azure region suffix for generated usernames. Default: "" (no suffix).
   ```
 
-# Example usage
+  Generated `terragrunt.hcl` for the default dependency choices
+  (with the module URL pointing to the chosen release):
+
+  ```hcl
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
+
+  locals {
+    local_vars  = yamldecode(file("./inputs.yaml"))
+    spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
+    region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
+    env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
+    global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
+
+    local_tags  = jsondecode(file("./local-tags.json"))
+    spoke_tags  = jsondecode(file(find_in_parent_folders("spoke-tags.json")))
+    region_tags = jsondecode(file(find_in_parent_folders("region-tags.json")))
+    env_tags    = jsondecode(file(find_in_parent_folders("env-tags.json")))
+    global_tags = jsondecode(file(find_in_parent_folders("global-tags.json")))
+
+    tags = merge(
+      local.global_tags,
+      local.env_tags,
+      local.region_tags,
+      local.spoke_tags,
+      local.local_tags
+    )
+  }
+
+  include "root" {
+    path = find_in_parent_folders("root.hcl")
+  }
+
+  generate "provider-mongoatlas" {
+    path      = "provider-mongoatlas.g.tf"
+    if_exists = "overwrite_terragrunt"
+    contents  = <<EOF
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
+
+  provider "mongodbatlas" {
+    assume_role {
+      role_arn     = "${local.global_vars.mongodb_atlas.secrets.sts_role_arn}"
+    }
+    aws_access_key_id     = "${get_env("AWS_ACCESS_KEY_ID", "")}"
+    aws_secret_access_key = "${get_env("AWS_SECRET_ACCESS_KEY", "")}"
+    aws_session_token     = "${get_env("AWS_SESSION_TOKEN", "")}"
+    secret_name           = "${local.global_vars.mongodb_atlas.secrets.name}"
+    region                = "${local.global_vars.mongodb_atlas.secrets.region}"
+    sts_endpoint          = "${local.global_vars.mongodb_atlas.secrets.sts_endpoint}"
+  }
+  EOF
+  }
+
+  dependency "project" {
+    config_path                             = "../project"
+    mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
+    mock_outputs = {
+      project_id = "8403958hjhhhtur"
+    }
+  }
+
+  terraform {
+    source = "github.com/cloudopsworks/terraform-module-mongoatlas-azurerm-users?ref=vX.Y.Z"
+  }
+
+  inputs = {
+    is_hub                        = false
+    org                           = local.env_vars.org
+    spoke_def                     = local.spoke_vars.spoke
+    name_prefix                   = local.local_vars.name_prefix
+    key_vault_name                = local.local_vars.key_vault_name
+    key_vault_resource_group_name = local.local_vars.key_vault_resource_group_name
+    project_id                    = dependency.project.outputs.project_id
+    project_name                  = try(local.local_vars.project_name, "")
+    users                         = try(local.local_vars.users, {})
+    hoop                          = try(local.local_vars.hoop, {})
+    password_rotation_period      = try(local.local_vars.password_rotation_period, 90)
+    force_reset                   = try(local.local_vars.force_reset, false)
+    region                        = try(local.local_vars.region, "")
+    extra_tags                    = local.tags
+  }
+  ```
+
 examples: |-
-  ### Basic Example — single user
+  To expose enterprise Hoop references, configure each relevant user's connection strings and enable `hoop` in enterprise mode. Use `connection_string_secret_ids` for the separate connection-string secrets.
 
-  ```hcl
-  terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-mongoatlas-azurerm-users.git?ref=v1.0.0"
-  }
-
-  inputs = {
-    org = {
-      organization_name = "cloudopsworks"
-      organization_unit = "devops"
-      environment_type  = "dev"
-      environment_name  = "development"
-    }
-    name_prefix = "dev"
-    project_id  = "5f7c8..."
-
-    key_vault_name                = "dev-kv"
-    key_vault_resource_group_name = "dev-rg"
-
-    users = {
-      "admin" = {
-        roles = [
-          {
-            role_name     = "atlasAdmin"
-            database_name = "admin"
-          }
-        ]
-      }
-    }
-  }
-  ```
-
-  ### Advanced Example — with Hoop.dev
-
-  ```hcl
-  terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-mongoatlas-azurerm-users.git?ref=v1.0.0"
-  }
-
-  inputs = {
-    org = {
-      organization_name = "cloudopsworks"
-      organization_unit = "devops"
-      environment_type  = "prod"
-      environment_name  = "production"
-    }
-    name_prefix  = "prod"
-    project_name = "production-project"
-    region       = "eastus2"
-
-    key_vault_name                = "prod-kv"
-    key_vault_resource_group_name = "prod-rg"
-
-    users = {
-      "app-reader" = {
-        username      = "reader-svc"
-        auth_database = "admin"
-        roles = [
-          {
-            role_name     = "read"
-            database_name = "app_db"
-          }
-        ]
-        connection_strings = {
-          enabled     = true
-          cluster     = "cluster-prod"
-        }
-        hoop = {
-          access_control = ["team-backend"]
-        }
-      }
-    }
-
-    hoop = {
-      enabled  = true
-      agent_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-      tags     = { environment = "production", team = "backend" }
-    }
-
-    password_rotation_period = 30
-  }
-  ```
-
-  ### Outputs
-
-  | Output | Description |
-  |--------|-------------|
-  | `users` | User metadata map enriched with Azure Key Vault secret ID per user |
-  | `hoop_connections` | Hoop connection definitions with `_envs/azure/<secret-name>` references (null if hoop not enabled) |
-
-# How to get started quickly
 quickstart: |-
-  1. **Add the module** to your Terragrunt stack with `org`, `name_prefix`, `key_vault_name`, `key_vault_resource_group_name`, and `users` configuration.
+  1. Check the Requirements section for supported versions.
+  2. Edit `inputs.yaml` and review the generated dependency paths in `terragrunt.hcl`.
+  3. Run `terragrunt plan` and review the changes before running `terragrunt apply`.
 
-  2. **Run** `terragrunt apply` — users are created in Atlas and credentials stored in Key Vault.
-
-  3. **Consume outputs**:
-     - `users` — contains secret IDs for each user's credentials.
-     - `hoop_connections` — pass to `terraform-module-hoop-connection` when `hoop.enabled = true`.
-
-  4. **Hoop.dev Integration** (optional):
-     When `hoop.enabled = true` and `hoop.agent_id` is set, the `hoop_connections` output provides
-     connection definitions with `_envs/azure/<secret-name>` secret references, ready for
-     `terraform-module-hoop-connection`.
+  For module maintenance, use `tronador project fmt`, `tronador project lint`,
+  and `tronador readme build`. See the [legacy Make targets](docs/targets.md)
+  only when maintaining an older workflow.
 
 include:
-  - "docs/targets.md"
   - "docs/terraform.md"
 
 contributors:
