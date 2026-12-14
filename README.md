@@ -56,7 +56,7 @@ We have [*lots of terraform modules*][terraform_modules] that are Open Source an
 
 The wrapper delegates Atlas user creation to the generic module and writes credentials to an existing Azure Key Vault. The wrapper always selects externally managed passwords and does not provision a rotator. The rotation-period fields do not schedule a password change.
 
-The wrapper uses [MongoDB Atlas Users v1.4.9](https://github.com/cloudopsworks/terraform-module-mongoatlas-users/releases/tag/v1.4.9).
+The wrapper uses [MongoDB Atlas Users v1.4.10](https://github.com/cloudopsworks/terraform-module-mongoatlas-users/releases/tag/v1.4.10).
 Existing generated usernames keep their original spelling, including the two
 adjacent hyphens when the region is empty. Explicit usernames pass through
 unchanged. For Azure region names such as `eastus2` that the old child could
@@ -314,7 +314,7 @@ To expose enterprise Hoop references, configure each relevant user's connection 
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_mongoatlas_users"></a> [mongoatlas\_users](#module\_mongoatlas\_users) | git::https://github.com/cloudopsworks/terraform-module-mongoatlas-users.git | v1.4.9 |
+| <a name="module_mongoatlas_users"></a> [mongoatlas\_users](#module\_mongoatlas\_users) | git::https://github.com/cloudopsworks/terraform-module-mongoatlas-users.git | v1.4.10 |
 | <a name="module_tags"></a> [tags](#module\_tags) | cloudopsworks/tags/local | 1.0.10 |
 
 ## Resources
